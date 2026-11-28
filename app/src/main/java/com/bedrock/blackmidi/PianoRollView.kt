@@ -38,6 +38,27 @@ class PianoRollView(context: Context) : View(context) {
     var currentVelocity = 100
     var snapTicks = 30L
     var ribbonDensity = 15L
+        // MIDI Channel state (0-based: 0 = Ch 1, 9 = Ch 10 Percussion)
+    var includeChannel10: Boolean = false
+    var activeChannel: Int = 0 // 0..15
+
+    fun createNewMidi(withChannel10: Boolean) {
+        notes.clear()
+        clipboard.clear()
+        includeChannel10 = withChannel10
+        // If Ch 10 was disabled while active, fall back to Ch 1 (index 0)
+        if (!includeChannel10 && activeChannel == 9) {
+            activeChannel = 0
+        }
+        scrollX = 0f
+        invalidate()
+    }
+
+    fun getAvailableChannels(): List<Int> {
+        // Returns 1-based channel numbers (1..16), skipping 10 if disabled
+        return (1..16).filter { includeChannel10 || it != 10 }
+    }
+    
 
     // Camera & zoom
     var scrollX = 0f
