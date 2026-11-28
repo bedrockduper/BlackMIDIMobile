@@ -195,7 +195,8 @@ class PianoRollView(context: Context) : View(context) {
 
         val fmt = NumberFormat.getIntegerInstance()
         val selText = if (selectedCount > 0) " (${fmt.format(selectedCount)} sel)" else ""
-        val hudLabel = "Notes: ${fmt.format(notes.size)}$selText | Vel: $currentVelocity | ${currentTool.name}"
+        val ch10Status = if (includeChannel10) "Ch10: ON" else "Ch10: OFF"
+        val hudLabel = "Notes: ${fmt.format(notes.size)}$selText | Ch ${activeChannel + 1} ($ch10Status) | Vel: $currentVelocity"
         val textWidth = hudTextPaint.measureText(hudLabel)
         canvas.drawRoundRect(24f, 24f, textWidth + 68f, 98f, 16f, 16f, hudBgPaint)
         canvas.drawText(hudLabel, 46f, 72f, hudTextPaint)
