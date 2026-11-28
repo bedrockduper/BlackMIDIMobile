@@ -264,4 +264,153 @@ class PianoRollView(context: Context) : View(context) {
                     ToolMode.PENCIL -> {
                         activeNote?.let { note ->
                             val newEnd = max(note.startTick + snapTicks, (tick / snapTicks) * snapTicks)
-                            
+note.duration = newEnd - note.startTick
+}
+}
+ToolMode.RIBBON -> {
+if (lastTouchTick >= 0) {
+val currentTick = (tick / ribbonDensity) * ribbonDensity
+addRibbonSegment(lastTouchTick, lastTouchPitch, currentTick, pitch)
+lastTouchTick = currentTick
+lastTouchPitch = pitch
+}
+}
+ToolMode.SELECT -> {
+if (isMovingSelection) {
+val snappedTick = (tick / snapTicks) * snapTicks
+val deltaTick = snappedTick - dragLastTick
+val deltaPitch = pitch - dragLastPitch
+if (deltaTick != 0L || deltaPitch != 0) {
+moveSelectedNotes(deltaTick, deltaPitch)
+dragLastTick = snappedTick
+dragLastPitch = pitch
+}
+} else if (isSelecting) {
+selectCurrentX = event.x
+selectCurrentY = event.y
+updateMarqueeSelection()
+}
+}
+}
+invalidate()
+return true
+}
+MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+activeNote = null
+lastTouchTick = -1L
+lastTouchPitch = -1
+isSelecting = false
+isMovingSelection = false
+invalidate()
+return true
+}
+}
+return super.onTouchEvent(event)
+}
+private fun moveSelectedNotes(deltaTick: Long, deltaPitch: Int) {
+// Clamp movement so notes don't clip below tick 0 or outside MIDI pitch 0..127
+var safeDeltaTick = deltaTick
+var safeDeltaPitch = deltaPitch
+for (i in 0 until notes.size) {
+val n = notes[i]
+if (!n.isSelected) continue
+if (n.startTick + safeDeltaTick < 0L) safeDeltaTick = -n.startTick
+if (n.pitch + safeDeltaPitch > 127) safeDeltaPitch = 127 - n.pitch
+if (n.pitch + safeDeltaPitch < 0) safeDeltaPitch = -n.pitch
+}
+for (i in 0 until notes.size) {
+val n = notes[i]
+if (!n.isSelected) continue
+n.startTick += safeDeltaTick
+n.pitch += safeDeltaPitch
+}
+}
+fun copySelected(): Int {
+clipboard.clear()
+var minStart = Long.MAX_VALUE
+for (i in 0 until notes.size) {
+val n = notes[i]
+if (n.isSelected && n.startTick < minStart) minStart = n.startTick
+}
+if (minStart == Long.MAX_VALUE) return 0
+for (i in 0 until notes.size) {
+val n = notes[i]
+if (n.isSelected) {
+clipboard.add(
+n.copy(startTick = n.startTick - minStart, isSelected = true)
+)
+}
+}
+return clipboard.size
+}
+fun pasteClipboard() {
+if (clipboard.isEmpty()) return
+clearSelection()
+// Paste near the left edge of the current screen view so you can immediately drag it
+val pasteBaseTick = (((scrollX + 80f) / pixelsPerTick).toLong() / snapTicks) * snapTicks
+for (i in 0 until clipboard.size) {
+val c = clipboard[i]
+notes.add(
+c.copy(startTick = pasteBaseTick + c.startTick, isSelected = true)
+)
+}
+currentTool = ToolMode.SELECT
+invalidate()
+}
+fun applyVelocityToSelected(newVelocity: Int) {
+val clamped = newVelocity.coerceIn(1, 127)
+for (i in 0 until notes.size) {
+if (notes[i].isSelected) notes[i].velocity = clamped
+}
+invalidate()
+}
+fun applyVelocityToEntireTrack(newVelocity: Int) {
+val clamped = newVelocity.coerceIn(1, 127)
+for (i in 0 until notes.size) {
+notes[i].velocity = clamped
+}
+invalidate()
+}
+private fun updateMarqueeSelection() {
+val leftX = min(selectStartX, selectCurrentX)
+val rightX = max(selectStartX, selectCurrentX)
+val topY = min(selectStartY, selectCurrentY)
+val bottomY = max(selectStartY, selectCurrentY)
+val minTick = max(0L, ((leftX + scrollX) / pixelsPerTick).toLong())
+val maxTick = max(0L, ((rightX + scrollX) / pixelsPerTick).toLong())
+val maxPitch = (127 - ((topY + scrollY) / keyHeight).toInt()).coerceIn(0, 127)
+val minPitch = (127 - ((bottomY + scrollY) / keyHeight).toInt()).coerceIn(0, 127)
+for (i in 0 until notes.size) {
+val n = notes[i]
+val overlapsTime = (n.startTick + n.duration) >= minTick && n.startTick <= maxTick
+val overlapsPitch = n.pitch in minPitch..maxPitch
+n.isSelected = overlapsTime && overlapsPitch
+}
+}
+fun clearSelection() {
+for (i in 0 until notes.size) {
+notes[i].isSelected = false
+}
+}
+fun deleteSelected() {
+notes.removeAll { it.isSelected }
+invalidate()
+}
+private fun addRibbonSegment(t0: Long, p0: Int, t1: Long, p1: Int) {
+val dt = abs(t1 - t0)
+val dp = abs(p1 - p0)
+val steps = max(1L, max(dt / ribbonDensity, dp.toLong()))
+for (step in 0..steps) {
+val ratio = step.toFloat() / steps.toFloat()
+val interpTick = t0 + ((t1 - t0) * ratio).toLong()
+val interpPitch = (p0 + (p1 - p0) * ratio).roundToInt().coerceIn(0, 127)
+notes.add(MidiNote(interpPitch, interpTick, ribbonDensity, currentVelocity))
+}
+}
+private fun isBlackKey(pitch: Int): Boolean {
+return when (pitch % 12) {
+1, 3, 6, 8, 10 -> true
+else -> false
+}
+}
+}                            
