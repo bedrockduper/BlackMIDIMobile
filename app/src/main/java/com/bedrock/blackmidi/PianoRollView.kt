@@ -250,6 +250,49 @@ class PianoRollView(context: Context) : View(context) {
             canvas.drawRect(rect, marqueeFillPaint)
             canvas.drawRect(rect, marqueeBorderPaint)
         }
+                // Advance playback cursor & trigger Oboe notes in real time
+        if (isPlaying) {
+            val now = System.nanoTime()
+            if (lastFrameNano > 0L) {
+                val deltaSec = (now - lastFrameNano) / 1_000_000_000.0
+                val ticksPerSec = (bpm / 60.0) * 480.0
+                val prevTick = playheadTick
+                playheadTick += (deltaSec * ticksPerSec).toLong()
+
+                // Auto-scroll camera if playhead moves off the right edge
+                val playheadScreenX = pianoKeyWidth + (playheadTick * pixelsPerTick - scrollX)
+                if (playheadScreenX > width - 120f) {
+                    scrollX = max(0f, playheadTick * pixelsPerTick - (width * 0.25f))
+                }
+
+                // Trigger Note-Ons and Note-Offs crossed between prevTick and playheadTick
+                var triggeredThisFrame = 0
+                for (i in 0 until notes.size) {
+                    val n = notes[i]
+                    if (!includeChannel10 && n.channel == 9) continue
+                    if (n.startTick in (prevTick + 1)..playheadTick) {
+                        if (triggeredThisFrame < 64) {
+                            onNoteOn?.invoke(n.channel, n.pitch, n.velocity)
+                            triggeredThisFrame++
+                        }
+                    }
+                    val endTick = n.startTick + n.duration
+                    if (endTick in (prevTick + 1)..playheadTick) {
+                        onNoteOff?.invoke(n.channel, n.pitch)
+                    }
+                }
+            }
+            lastFrameNano = now
+            postInvalidateOnAnimation()
+        } else {
+            lastFrameNano = 0L
+        }
+
+        // Draw red playhead cursor line
+        val cursorX = pianoKeyWidth + (playheadTick * pixelsPerTick - scrollX)
+        if (cursorX >= pianoKeyWidth && cursorX <= width.toFloat()) {
+            canvas.drawLine(cursorX, 0f, cursorX, height.toFloat(), playheadPaint)
+        }
 
         canvas.restore()
 
