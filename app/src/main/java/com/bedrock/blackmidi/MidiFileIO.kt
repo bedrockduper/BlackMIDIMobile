@@ -244,3 +244,43 @@ object MidiFileIO {
                 } else if (statusByte == 0xF0 || statusByte == 0xF7) {
                     val lenRes = readVarLen(trackData, pos)
                     
+pos = lenRes.second + lenRes.first.toInt()
+} else {
+break
+}
+}
+}
+if (importedTempos.isEmpty()) importedTempos.add(TempoEvent(0L, 120f))
+importedTempos.sortBy { it.tick }
+importedSustains.sortBy { it.tick }
+return ImportedMidiData(importedNotes, importedTempos, importedSustains, hasChannel10)
+}
+private fun writeTrackChunk(out: DataOutputStream, bytes: ByteArray) {
+out.writeBytes("MThd".replace("MThd", "MTrk"))
+out.writeInt(bytes.size)
+out.write(bytes)
+}
+private fun writeVarLen(out: ByteArrayOutputStream, value: Long) {
+var v = value
+var buffer = (v and 0x7F).toInt()
+while ((v shr 7) > 0) {
+v = v shr 7
+buffer = (buffer shl 8) or ((v and 0x7F).toInt() or 0x80)
+}
+while (true) {
+out.write(buffer and 0xFF)
+if ((buffer and 0x80) != 0) buffer = buffer shr 8 else break
+}
+}
+private fun readVarLen(data: ByteArray, startPos: Int): Pair<Long, Int> {
+var value = 0L
+var pos = startPos
+while (pos < data.size) {
+val b = data[pos].toInt() and 0xFF
+pos++
+value = (value shl 7) or (b and 0x7F).toLong()
+if ((b and 0x80) == 0) break
+}
+return Pair(value, pos)
+}
+}
