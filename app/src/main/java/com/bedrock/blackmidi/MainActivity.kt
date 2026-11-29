@@ -1,5 +1,6 @@
 package com.bedrock.blackmidi
 
+import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -43,7 +44,38 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(Color.WHITE)
                 setOnClickListener { action() }
             }
-        }
+                topToolbar.addView(makeBtn("New MIDI", "#2563EB") {
+            val options = arrayOf(
+                "With Channel/Track 10 (All 16 Channels)",
+                "Without Channel/Track 10 (No Percussion)"
+            )
+            AlertDialog.Builder(this)
+                .setTitle("Create New MIDI")
+                .setItems(options) { _, which ->
+                    val withCh10 = (which == 0)
+                    pianoRoll.createNewMidi(withCh10)
+                    val modeText = if (withCh10) "With Ch 10" else "Without Ch 10"
+                    Toast.makeText(this, "New MIDI created ($modeText)", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        })
+
+        topToolbar.addView(makeBtn("Channel", "#7C3AED") {
+            val channels = pianoRoll.getAvailableChannels()
+            val labels = channels.map { ch ->
+                if (ch == 10) "Channel 10 (Percussion)" else "Channel $ch"
+            }.toTypedArray()
+
+            AlertDialog.Builder(this)
+                .setTitle("Select Active Track / Channel")
+                .setItems(labels) { _, which ->
+                    pianoRoll.activeChannel = channels[which] - 1
+                    pianoRoll.invalidate()
+                }
+                .show()
+        })
+        
 
         topToolbar.addView(makeBtn("Pencil", "#334155") {
             pianoRoll.currentTool = ToolMode.PENCIL
