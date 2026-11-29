@@ -65,6 +65,22 @@ class PianoRollView(context: Context) : View(context) {
     var pixelsPerTick = 0.25f
     var keyHeight = 26f
 
+        // Real-time Oboe audio callbacks & playback cursor
+    var onNoteOn: ((channel: Int, pitch: Int, velocity: Int) -> Unit)? = null
+    var onNoteOff: ((channel: Int, pitch: Int) -> Unit)? = null
+    var onAllNotesOff: (() -> Unit)? = null
+
+    var isPlaying = false
+    var playheadTick = 0L
+    var bpm = 120f
+    private var lastFrameNano = 0L
+    private var lastSequencedTick = -1L
+
+    private val playheadPaint = Paint().apply {
+        color = Color.parseColor("#EF4444") // Red Domino playback cursor
+        strokeWidth = 4f
+    }
+
     // Active drawing state
     private var activeNote: MidiNote? = null
     private var lastTouchTick = -1L
