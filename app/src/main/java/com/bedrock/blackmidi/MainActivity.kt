@@ -178,12 +178,17 @@ class MainActivity : AppCompatActivity() {
             pianoRoll.invalidate()
         })
 
+        val toolbarScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(topToolbar)
+        }
+
         val topParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.END
+            Gravity.TOP
         )
-        root.addView(topToolbar, topParams)
+        root.addView(toolbarScroll, topParams)
 
         val velocityBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
