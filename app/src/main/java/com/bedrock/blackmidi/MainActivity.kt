@@ -30,7 +30,6 @@ class MainActivity : AppCompatActivity() {
         val pianoRoll = PianoRollView(this)
         root.addView(pianoRoll)
 
-        // Top-right Domino toolbar
         val topToolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(12, 20, 20, 12)
@@ -44,7 +43,9 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(Color.WHITE)
                 setOnClickListener { action() }
             }
-                topToolbar.addView(makeBtn("New MIDI", "#2563EB") {
+        }
+
+        topToolbar.addView(makeBtn("New MIDI", "#2563EB") {
             val options = arrayOf(
                 "With Channel/Track 10 (All 16 Channels)",
                 "Without Channel/Track 10 (No Percussion)"
@@ -75,30 +76,35 @@ class MainActivity : AppCompatActivity() {
                 }
                 .show()
         })
-        
 
         topToolbar.addView(makeBtn("Pencil", "#334155") {
             pianoRoll.currentTool = ToolMode.PENCIL
             pianoRoll.invalidate()
         })
+
         topToolbar.addView(makeBtn("Ribbon", "#0284C7") {
             pianoRoll.currentTool = ToolMode.RIBBON
             pianoRoll.invalidate()
         })
+
         topToolbar.addView(makeBtn("Select", "#D97706") {
             pianoRoll.currentTool = ToolMode.SELECT
             pianoRoll.invalidate()
         })
+
         topToolbar.addView(makeBtn("Copy", "#0D9488") {
             val count = pianoRoll.copySelected()
             Toast.makeText(this, "Copied $count notes", Toast.LENGTH_SHORT).show()
         })
+
         topToolbar.addView(makeBtn("Paste", "#059669") {
             pianoRoll.pasteClipboard()
         })
+
         topToolbar.addView(makeBtn("Del Sel", "#B91C1C") {
             pianoRoll.deleteSelected()
         })
+
         topToolbar.addView(makeBtn("Clear", "#7F1D1D") {
             pianoRoll.notes.clear()
             pianoRoll.invalidate()
@@ -111,7 +117,6 @@ class MainActivity : AppCompatActivity() {
         )
         root.addView(topToolbar, topParams)
 
-        // Bottom FL Studio Mobile–style Velocity Bar + Track Batch Apply
         val velocityBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -127,7 +132,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val velSeekBar = SeekBar(this).apply {
-            max = 126 // 0..126 mapped to 1..127
+            max = 126
             progress = 99
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -135,7 +140,6 @@ class MainActivity : AppCompatActivity() {
                     val vel = progress + 1
                     pianoRoll.currentVelocity = vel
                     velLabel.text = "Vel: $vel"
-                    // Live-update any selected notes while dragging the slider
                     pianoRoll.applyVelocityToSelected(vel)
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
