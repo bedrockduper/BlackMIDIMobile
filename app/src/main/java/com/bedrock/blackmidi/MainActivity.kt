@@ -90,6 +90,16 @@ class MainActivity : AppCompatActivity() {
 
         val root = FrameLayout(this)
         pianoRoll = PianoRollView(this)
+                pianoRoll.onNoteOn = { ch, pitch, vel ->
+            if (nativeLoaded) nativeNoteOn(ch, pitch, vel)
+        }
+        pianoRoll.onNoteOff = { ch, pitch ->
+            if (nativeLoaded) nativeNoteOff(ch, pitch)
+        }
+        pianoRoll.onAllNotesOff = {
+            if (nativeLoaded) nativeAllNotesOff()
+        }
+        
         root.addView(pianoRoll)
 
         val topToolbar = LinearLayout(this).apply {
