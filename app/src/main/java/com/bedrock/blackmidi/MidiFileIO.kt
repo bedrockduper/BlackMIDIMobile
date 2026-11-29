@@ -252,3 +252,16 @@ object MidiFileIO {
     }
 
     
+
+private fun readVarLen(data: ByteArray, startPos: Int): Pair<Long, Int> {
+var value = 0L
+var pos = startPos
+while (pos < data.size) {
+val b = data[pos].toInt() and 0xFF
+pos++
+value = (value shl 7) or (b and 0x7F).toLong()
+if ((b and 0x80) == 0) break
+}
+return Pair(value, pos)
+}
+}
