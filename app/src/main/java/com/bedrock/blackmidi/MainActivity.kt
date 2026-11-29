@@ -36,20 +36,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pianoRoll: PianoRollView
 
     // File Picker: Import .mid
-    private val importMidiLauncher = registerForActivityResult(
+        private val importMidiLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
             try {
                 contentResolver.openInputStream(uri)?.use { stream ->
-                    val (loadedNotes, hasCh10) = MidiFileIO.importMidi(stream)
+                    val imported = MidiFileIO.importMidi(stream)
                     pianoRoll.notes.clear()
-                    pianoRoll.notes.addAll(loadedNotes)
-                    pianoRoll.includeChannel10 = hasCh10
+                    pianoRoll.notes.addAll(imported.notes)
+                    pianoRoll.tempoEvents.clear()
+                    pianoRoll.tempoEvents.addAll(imported.tempoEvents)
+                    pianoRoll.sustainEvents.clear()
+                    pianoRoll.sustainEvents.addAll(imported.sustainEvents)
+                    pianoRoll.includeChannel10 = imported.hasChannel10
+                    pianoRoll.playheadTick = 0L
                     pianoRoll.scrollX = 0f
                     pianoRoll.invalidate()
 
-                    val countText = NumberFormat.getIntegerInstance().format(loadedNotes.size)
+                    val countText = NumberFormat.getIntegerInstance().format(imported.notes.size)
                     Toast.makeText(this, "Imported $countText notes", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
@@ -57,6 +62,29 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
+    private val exportMidiLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/midi")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.openOutputStream(uri)?.use { stream ->
+                    MidiFileIO.exportMidi(
+                        outputStream = stream,
+                        notes = pianoRoll.notes,
+                        tempoEvents = pianoRoll.tempoEvents,
+                        sustainEvents = pianoRoll.sustainEvents,
+                        includeChannel10 = pianoRoll.includeChannel10
+                    )
+                    val countText = NumberFormat.getIntegerInstance().format(pianoRoll.notes.size)
+                    Toast.makeText(this, "Exported $countText notes to MIDI!", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(this, "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    
 
     // File Picker: Export .mid
     private val exportMidiLauncher = registerForActivityResult(
