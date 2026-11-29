@@ -71,11 +71,14 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) {
             try {
                 contentResolver.openOutputStream(uri)?.use { stream ->
-                    MidiFileIO.exportMidi(
+                     MidiFileIO.exportMidi(
                         outputStream = stream,
                         notes = pianoRoll.notes,
+                        tempoEvents = pianoRoll.tempoEvents,
+                        sustainEvents = pianoRoll.sustainEvents,
                         includeChannel10 = pianoRoll.includeChannel10
                     )
+                                        
                     val countText = NumberFormat.getIntegerInstance().format(pianoRoll.notes.size)
                     Toast.makeText(this, "Exported $countText notes to MIDI!", Toast.LENGTH_LONG).show()
                 }
