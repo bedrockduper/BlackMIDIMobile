@@ -62,28 +62,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
-
-    private val exportMidiLauncher = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("audio/midi")
-    ) { uri ->
-        if (uri != null) {
-            try {
-                contentResolver.openOutputStream(uri)?.use { stream ->
-                    MidiFileIO.exportMidi(
-                        outputStream = stream,
-                        notes = pianoRoll.notes,
-                        tempoEvents = pianoRoll.tempoEvents,
-                        sustainEvents = pianoRoll.sustainEvents,
-                        includeChannel10 = pianoRoll.includeChannel10
-                    )
-                    val countText = NumberFormat.getIntegerInstance().format(pianoRoll.notes.size)
-                    Toast.makeText(this, "Exported $countText notes to MIDI!", Toast.LENGTH_LONG).show()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(this, "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
     
 
     // File Picker: Export .mid
