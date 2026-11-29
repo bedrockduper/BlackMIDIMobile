@@ -141,6 +141,14 @@ class MainActivity : AppCompatActivity() {
         topToolbar.addView(makeBtn("Export", "#16A34A") {
             exportMidiLauncher.launch("BlackMIDIMobile_Export.mid")
         })
+                topToolbar.addView(makeBtn("Play / Pause", "#15803D") {
+            pianoRoll.togglePlayback()
+        })
+
+        topToolbar.addView(makeBtn("Stop", "#B45309") {
+            pianoRoll.stopAndRewind()
+        })
+        
 
         topToolbar.addView(makeBtn("Channel", "#7C3AED") {
             val channels = pianoRoll.getAvailableChannels()
