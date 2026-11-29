@@ -30,7 +30,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     external fun initAudioEngine(): Boolean
-
+    external fun nativeNoteOn(channel: Int, pitch: Int, velocity: Int)
+    external fun nativeNoteOff(channel: Int, pitch: Int)
+    external fun nativeAllNotesOff()
     private lateinit var pianoRoll: PianoRollView
 
     // File Picker: Import .mid
