@@ -14,9 +14,15 @@ import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
 
-    companion object {
+        companion object {
+        var nativeLoaded = false
         init {
-            System.loadLibrary("blackmidi")
+            try {
+                System.loadLibrary("blackmidi")
+                nativeLoaded = true
+            } catch (e: UnsatisfiedLinkError) {
+                nativeLoaded = false
+            }
         }
     }
 
@@ -24,7 +30,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        initAudioEngine()
+        if (nativeLoaded) {
+            try {
+                initAudioEngine()
+            } catch (e: Throwable) {
+                // Prevent startup crash if JNI signature mismatches
+            }
+        }
 
         val root = FrameLayout(this)
         val pianoRoll = PianoRollView(this)
