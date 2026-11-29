@@ -10,11 +10,13 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import java.text.NumberFormat
 
 class MainActivity : AppCompatActivity() {
 
-        companion object {
+    companion object {
         var nativeLoaded = false
         init {
             try {
@@ -28,18 +30,63 @@ class MainActivity : AppCompatActivity() {
 
     external fun initAudioEngine(): Boolean
 
+    private lateinit var pianoRoll: PianoRollView
+
+    // File Picker: Import .mid
+    private val importMidiLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    val (loadedNotes, hasCh10) = MidiFileIO.importMidi(stream)
+                    pianoRoll.notes.clear()
+                    pianoRoll.notes.addAll(loadedNotes)
+                    pianoRoll.includeChannel10 = hasCh10
+                    pianoRoll.scrollX = 0f
+                    pianoRoll.invalidate()
+
+                    val countText = NumberFormat.getIntegerInstance().format(loadedNotes.size)
+                    Toast.makeText(this, "Imported $countText notes", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(this, "Import failed: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    // File Picker: Export .mid
+    private val exportMidiLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/midi")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.openOutputStream(uri)?.use { stream ->
+                    MidiFileIO.exportMidi(
+                        outputStream = stream,
+                        notes = pianoRoll.notes,
+                        includeChannel10 = pianoRoll.includeChannel10
+                    )
+                    val countText = NumberFormat.getIntegerInstance().format(pianoRoll.notes.size)
+                    Toast.makeText(this, "Exported $countText notes to MIDI!", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(this, "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (nativeLoaded) {
             try {
                 initAudioEngine()
             } catch (e: Throwable) {
-                // Prevent startup crash if JNI signature mismatches
             }
         }
 
         val root = FrameLayout(this)
-        val pianoRoll = PianoRollView(this)
+        pianoRoll = PianoRollView(this)
         root.addView(pianoRoll)
 
         val topToolbar = LinearLayout(this).apply {
@@ -72,6 +119,14 @@ class MainActivity : AppCompatActivity() {
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
+        })
+
+        topToolbar.addView(makeBtn("Import", "#0891B2") {
+            importMidiLauncher.launch(arrayOf("audio/midi", "audio/x-midi", "*/*"))
+        })
+
+        topToolbar.addView(makeBtn("Export", "#16A34A") {
+            exportMidiLauncher.launch("BlackMIDIMobile_Export.mid")
         })
 
         topToolbar.addView(makeBtn("Channel", "#7C3AED") {
