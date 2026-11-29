@@ -38,15 +38,15 @@ class PianoRollView(context: Context) : View(context) {
     var currentVelocity = 100
     var snapTicks = 30L
     var ribbonDensity = 15L
-        // MIDI Channel state (0-based: 0 = Ch 1, 9 = Ch 10 Percussion)
+
+    // MIDI Channel state (0-based: 0 = Ch 1, 9 = Ch 10 Percussion)
     var includeChannel10: Boolean = false
-    var activeChannel: Int = 0 // 0..15
+    var activeChannel: Int = 0
 
     fun createNewMidi(withChannel10: Boolean) {
         notes.clear()
         clipboard.clear()
         includeChannel10 = withChannel10
-        // If Ch 10 was disabled while active, fall back to Ch 1 (index 0)
         if (!includeChannel10 && activeChannel == 9) {
             activeChannel = 0
         }
@@ -55,21 +55,24 @@ class PianoRollView(context: Context) : View(context) {
     }
 
     fun getAvailableChannels(): List<Int> {
-        // Returns 1-based channel numbers (1..16), skipping 10 if disabled
         return (1..16).filter { includeChannel10 || it != 10 }
     }
-    
 
-    // Camera & zoom
+    // Left piano keyboard width & camera
+    private val pianoKeyWidth = 110f
     var scrollX = 0f
     var scrollY = 1200f
     var pixelsPerTick = 0.25f
-    var keyHeight = 24f
+    var keyHeight = 26f
 
     // Active drawing state
     private var activeNote: MidiNote? = null
     private var lastTouchTick = -1L
     private var lastTouchPitch = -1
+
+    // Left keyboard drag scrolling state
+    private var isDraggingKeyboard = false
+    private var lastKeyboardY = 0f
 
     // Selection & drag-to-move state
     private var isSelecting = false
@@ -90,20 +93,21 @@ class PianoRollView(context: Context) : View(context) {
         context,
         object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
-                val focusX = detector.focusX
-                val tickAtFocus = (scrollX + focusX) / pixelsPerTick
+                val focusGridX = max(0f, detector.focusX - pianoKeyWidth)
+                val tickAtFocus = (scrollX + focusGridX) / pixelsPerTick
 
                 pixelsPerTick = (pixelsPerTick * detector.scaleFactor).coerceIn(0.02f, 4.0f)
-                scrollX = max(0f, tickAtFocus * pixelsPerTick - focusX)
+                scrollX = max(0f, tickAtFocus * pixelsPerTick - focusGridX)
                 invalidate()
                 return true
             }
         }
     )
 
-    // Paints
+    // Grid & Note Paints
     private val bgPaint = Paint().apply { color = Color.parseColor("#1E1E24") }
     private val blackKeyRowPaint = Paint().apply { color = Color.parseColor("#16161B") }
+    private val cRowHighlightPaint = Paint().apply { color = Color.parseColor("#252836") }
     private val gridLinePaint = Paint().apply {
         color = Color.parseColor("#2E2E38")
         strokeWidth = 2f
@@ -130,13 +134,44 @@ class PianoRollView(context: Context) : View(context) {
         style = Paint.Style.STROKE
         strokeWidth = 3f
     }
+
+    // Left Piano Key Paints
+    private val whiteKeyPaint = Paint().apply {
+        color = Color.parseColor("#F1F5F9")
+        style = Paint.Style.FILL
+    }
+    private val cKeyPaint = Paint().apply {
+        color = Color.parseColor("#E0F2FE") // Subtle cyan tint on C keys like Domino
+        style = Paint.Style.FILL
+    }
+    private val blackKeyPaint = Paint().apply {
+        color = Color.parseColor("#0F172A")
+        style = Paint.Style.FILL
+    }
+    private val keyBorderPaint = Paint().apply {
+        color = Color.parseColor("#94A3B8")
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f
+    }
+    private val keyLabelPaint = Paint().apply {
+        color = Color.parseColor("#1E293B")
+        textSize = 20f
+        isAntiAlias = true
+        isFakeBoldText = true
+    }
+    private val keyDividerPaint = Paint().apply {
+        color = Color.parseColor("#475569")
+        strokeWidth = 3f
+    }
+
+    // HUD Paints
     private val hudBgPaint = Paint().apply {
-        color = Color.argb(200, 15, 15, 20)
+        color = Color.argb(205, 15, 15, 20)
         style = Paint.Style.FILL
     }
     private val hudTextPaint = Paint().apply {
         color = Color.parseColor("#4ADE80")
-        textSize = 38f
+        textSize = 36f
         isAntiAlias = true
         isFakeBoldText = true
     }
@@ -148,16 +183,24 @@ class PianoRollView(context: Context) : View(context) {
         val firstPitch = max(0, 127 - ((scrollY + height) / keyHeight).toInt())
         val lastPitch = min(127, 127 - (scrollY / keyHeight).toInt())
 
+        // 1. Draw horizontal grid rows to the right of the piano keys
         for (pitch in firstPitch..lastPitch) {
             val top = (127 - pitch) * keyHeight - scrollY
             if (isBlackKey(pitch)) {
-                canvas.drawRect(0f, top, width.toFloat(), top + keyHeight, blackKeyRowPaint)
+                canvas.drawRect(pianoKeyWidth, top, width.toFloat(), top + keyHeight, blackKeyRowPaint)
+            } else if (pitch % 12 == 0) {
+                canvas.drawRect(pianoKeyWidth, top, width.toFloat(), top + keyHeight, cRowHighlightPaint)
             }
-            canvas.drawLine(0f, top + keyHeight, width.toFloat(), top + keyHeight, gridLinePaint)
+            canvas.drawLine(pianoKeyWidth, top + keyHeight, width.toFloat(), top + keyHeight, gridLinePaint)
         }
 
+        // 2. Clip note rendering so notes never draw over the left piano keyboard
+        canvas.save()
+        canvas.clipRect(pianoKeyWidth, 0f, width.toFloat(), height.toFloat())
+
+        val gridWidth = width.toFloat() - pianoKeyWidth
         val minVisibleTick = (scrollX / pixelsPerTick).toLong()
-        val maxVisibleTick = ((scrollX + width) / pixelsPerTick).toLong()
+        val maxVisibleTick = ((scrollX + gridWidth) / pixelsPerTick).toLong()
         var selectedCount = 0
 
         for (i in 0 until notes.size) {
@@ -166,12 +209,11 @@ class PianoRollView(context: Context) : View(context) {
             if (n.startTick + n.duration < minVisibleTick || n.startTick > maxVisibleTick) continue
             if (n.pitch < firstPitch || n.pitch > lastPitch) continue
 
-            val left = n.startTick * pixelsPerTick - scrollX
-            val right = max(left + 4f, (n.startTick + n.duration) * pixelsPerTick - scrollX)
+            val left = pianoKeyWidth + (n.startTick * pixelsPerTick - scrollX)
+            val right = max(left + 4f, pianoKeyWidth + ((n.startTick + n.duration) * pixelsPerTick - scrollX))
             val top = (127 - n.pitch) * keyHeight - scrollY + 1f
             val bottom = top + keyHeight - 2f
 
-            // Scale brightness slightly by velocity (FL Studio Mobile visual feedback)
             val alpha = (95 + (n.velocity * 160 / 127)).coerceIn(95, 255)
             val fill = if (n.isSelected) selectedNoteFillPaint else noteFillPaint
             fill.alpha = alpha
@@ -193,99 +235,140 @@ class PianoRollView(context: Context) : View(context) {
             canvas.drawRect(rect, marqueeBorderPaint)
         }
 
+        canvas.restore()
+
+        // 3. Draw Left-Edge Domino Piano Keyboard (pinned on left)
+        for (pitch in firstPitch..lastPitch) {
+            val top = (127 - pitch) * keyHeight - scrollY
+            val bottom = top + keyHeight
+            val black = isBlackKey(pitch)
+
+            val keyPaint = when {
+                black -> blackKeyPaint
+                pitch % 12 == 0 -> cKeyPaint
+                else -> whiteKeyPaint
+            }
+
+            canvas.drawRect(0f, top, pianoKeyWidth, bottom, keyPaint)
+            canvas.drawRect(0f, top, pianoKeyWidth, bottom, keyBorderPaint)
+
+            // Draw note labels on every C note (e.g., C3, C4, C5)
+            if (pitch % 12 == 0) {
+                val octave = (pitch / 12) - 1
+                canvas.drawText("C$octave", 12f, bottom - (keyHeight * 0.25f), keyLabelPaint)
+            }
+        }
+        // Vertical separator line between piano keys and grid
+        canvas.drawLine(pianoKeyWidth, 0f, pianoKeyWidth, height.toFloat(), keyDividerPaint)
+
+        // 4. Draw Live HUD Counter (positioned right of piano keys & below scrollable toolbar)
         val fmt = NumberFormat.getIntegerInstance()
         val selText = if (selectedCount > 0) " (${fmt.format(selectedCount)} sel)" else ""
         val ch10Status = if (includeChannel10) "Ch10: ON" else "Ch10: OFF"
         val hudLabel = "Notes: ${fmt.format(notes.size)}$selText | Ch ${activeChannel + 1} ($ch10Status) | Vel: $currentVelocity"
+        val hudLeft = pianoKeyWidth + 20f
         val textWidth = hudTextPaint.measureText(hudLabel)
-        canvas.drawRoundRect(24f, 24f, textWidth + 68f, 98f, 16f, 16f, hudBgPaint)
-        canvas.drawText(hudLabel, 46f, 72f, hudTextPaint)
+        canvas.drawRoundRect(hudLeft, 130f, hudLeft + textWidth + 44f, 202f, 16f, 16f, hudBgPaint)
+        canvas.drawText(hudLabel, hudLeft + 22f, 177f, hudTextPaint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         scaleDetector.onTouchEvent(event)
 
-        // Handle 2-finger pan + pinch-zoom without drawing notes
         if (event.pointerCount >= 2) {
-            activeNote = null
-            isSelecting = false
-            isMovingSelection = false
-            lastTouchTick = -1L
-
-            val focusX = (event.getX(0) + event.getX(1)) * 0.5f
-            val focusY = (event.getY(0) + event.getY(1)) * 0.5f
-
-            if (!isTwoFingerGesture) {
-                isTwoFingerGesture = true
-                lastPanFocusX = focusX
-                lastPanFocusY = focusY
-            } else if (!scaleDetector.isInProgress) {
-                val dx = focusX - lastPanFocusX
-                val dy = focusY - lastPanFocusY
-                scrollX = max(0f, scrollX - dx)
-                val maxScrollY = max(0f, 128 * keyHeight - height)
-                scrollY = (scrollY - dy).coerceIn(0f, maxScrollY)
-                lastPanFocusX = focusX
-                lastPanFocusY = focusY
-                invalidate()
-            }
-            return true
-        }
-
-        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
-            isTwoFingerGesture = false
-        }
-        if (isTwoFingerGesture) return true
-
-        val tick = max(0L, ((event.x + scrollX) / pixelsPerTick).toLong())
-        val pitch = (127 - ((event.y + scrollY) / keyHeight).toInt()).coerceIn(0, 127)
-
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                val snappedTick = (tick / snapTicks) * snapTicks
-                when (currentTool) {
-                    ToolMode.PENCIL -> {
-                        clearSelection()
-                        val note = MidiNote(pitch, snappedTick, snapTicks, currentVelocity)
-                        notes.add(note)
-                        activeNote = note
-                    }
-                    ToolMode.RIBBON -> {
-                        clearSelection()
-                        addRibbonSegment(snappedTick, pitch, snappedTick, pitch)
-                        lastTouchTick = snappedTick
-                        lastTouchPitch = pitch
-                    }
-                    ToolMode.SELECT -> {
-                        val hitSelected = notes.any {
-                            it.isSelected && it.pitch == pitch &&
-                                tick in it.startTick..(it.startTick + it.duration)
-                        }
-                        if (hitSelected) {
-                            // Start dragging existing selection
-                            isMovingSelection = true
-                            dragLastTick = snappedTick
-                            dragLastPitch = pitch
-                        } else {
-                            // Start new marquee selection box
-                            clearSelection()
-                            isSelecting = true
-                            selectStartX = event.x
-                            selectStartY = event.y
-                            selectCurrentX = event.x
-                            selectCurrentY = event.y
-                        }
-                    }
-                }
-                invalidate()
-                return true
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                when (currentTool) {
-                    ToolMode.PENCIL -> {
-                        activeNote?.let { note ->
-                            val newEnd = max(note.startTick + snapTicks, (tick / snapTicks) * snapTicks)
+activeNote = null
+isSelecting = false
+isMovingSelection = false
+isDraggingKeyboard = false
+lastTouchTick = -1L
+val focusX = (event.getX(0) + event.getX(1)) * 0.5f
+val focusY = (event.getY(0) + event.getY(1)) * 0.5f
+if (!isTwoFingerGesture) {
+isTwoFingerGesture = true
+lastPanFocusX = focusX
+lastPanFocusY = focusY
+} else if (!scaleDetector.isInProgress) {
+val dx = focusX - lastPanFocusX
+val dy = focusY - lastPanFocusY
+scrollX = max(0f, scrollX - dx)
+val maxScrollY = max(0f, 128 * keyHeight - height)
+scrollY = (scrollY - dy).coerceIn(0f, maxScrollY)
+lastPanFocusX = focusX
+lastPanFocusY = focusY
+invalidate()
+}
+return true
+}
+if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+isTwoFingerGesture = false
+if (isDraggingKeyboard) {
+isDraggingKeyboard = false
+return true
+}
+}
+if (isTwoFingerGesture) return true
+// Handle vertical pitch scrolling when touching the left piano keys
+if (event.actionMasked == MotionEvent.ACTION_DOWN && event.x <= pianoKeyWidth) {
+isDraggingKeyboard = true
+lastKeyboardY = event.y
+return true
+}
+if (isDraggingKeyboard) {
+if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+val dy = event.y - lastKeyboardY
+val maxScrollY = max(0f, 128 * keyHeight - height)
+scrollY = (scrollY - dy).coerceIn(0f, maxScrollY)
+lastKeyboardY = event.y
+invalidate()
+}
+return true
+}
+val gridX = max(0f, event.x - pianoKeyWidth)
+val tick = max(0L, ((gridX + scrollX) / pixelsPerTick).toLong())
+val pitch = (127 - ((event.y + scrollY) / keyHeight).toInt()).coerceIn(0, 127)
+when (event.actionMasked) {
+MotionEvent.ACTION_DOWN -> {
+val snappedTick = (tick / snapTicks) * snapTicks
+when (currentTool) {
+ToolMode.PENCIL -> {
+clearSelection()
+val note = MidiNote(pitch, snappedTick, snapTicks, currentVelocity, channel = activeChannel)
+notes.add(note)
+activeNote = note
+}
+ToolMode.RIBBON -> {
+clearSelection()
+addRibbonSegment(snappedTick, pitch, snappedTick, pitch)
+lastTouchTick = snappedTick
+lastTouchPitch = pitch
+}
+ToolMode.SELECT -> {
+val hitSelected = notes.any {
+it.isSelected && it.pitch == pitch &&
+tick in it.startTick..(it.startTick + it.duration)
+}
+if (hitSelected) {
+isMovingSelection = true
+dragLastTick = snappedTick
+dragLastPitch = pitch
+} else {
+clearSelection()
+isSelecting = true
+selectStartX = max(pianoKeyWidth, event.x)
+selectStartY = event.y
+selectCurrentX = selectStartX
+selectCurrentY = event.y
+}
+}
+}
+invalidate()
+return true
+}
+MotionEvent.ACTION_MOVE -> {
+when (currentTool) {
+ToolMode.PENCIL -> {
+activeNote?.let { note ->
+val newEnd = max(note.startTick + snapTicks, (tick / snapTicks) * snapTicks)
 note.duration = newEnd - note.startTick
 }
 }
@@ -308,7 +391,7 @@ dragLastTick = snappedTick
 dragLastPitch = pitch
 }
 } else if (isSelecting) {
-selectCurrentX = event.x
+selectCurrentX = max(pianoKeyWidth, event.x)
 selectCurrentY = event.y
 updateMarqueeSelection()
 }
@@ -330,7 +413,6 @@ return true
 return super.onTouchEvent(event)
 }
 private fun moveSelectedNotes(deltaTick: Long, deltaPitch: Int) {
-// Clamp movement so notes don't clip below tick 0 or outside MIDI pitch 0..127
 var safeDeltaTick = deltaTick
 var safeDeltaPitch = deltaPitch
 for (i in 0 until notes.size) {
@@ -368,7 +450,6 @@ return clipboard.size
 fun pasteClipboard() {
 if (clipboard.isEmpty()) return
 clearSelection()
-// Paste near the left edge of the current screen view so you can immediately drag it
 val pasteBaseTick = (((scrollX + 80f) / pixelsPerTick).toLong() / snapTicks) * snapTicks
 for (i in 0 until clipboard.size) {
 val c = clipboard[i]
@@ -394,8 +475,8 @@ notes[i].velocity = clamped
 invalidate()
 }
 private fun updateMarqueeSelection() {
-val leftX = min(selectStartX, selectCurrentX)
-val rightX = max(selectStartX, selectCurrentX)
+val leftX = max(0f, min(selectStartX, selectCurrentX) - pianoKeyWidth)
+val rightX = max(0f, max(selectStartX, selectCurrentX) - pianoKeyWidth)
 val topY = min(selectStartY, selectCurrentY)
 val bottomY = max(selectStartY, selectCurrentY)
 val minTick = max(0L, ((leftX + scrollX) / pixelsPerTick).toLong())
@@ -426,7 +507,7 @@ for (step in 0..steps) {
 val ratio = step.toFloat() / steps.toFloat()
 val interpTick = t0 + ((t1 - t0) * ratio).toLong()
 val interpPitch = (p0 + (p1 - p0) * ratio).roundToInt().coerceIn(0, 127)
-notes.add(MidiNote(interpPitch, interpTick, ribbonDensity, currentVelocity))
+notes.add(MidiNote(interpPitch, interpTick, ribbonDensity, currentVelocity, channel = activeChannel))
 }
 }
 private fun isBlackKey(pitch: Int): Boolean {
@@ -435,4 +516,4 @@ return when (pitch % 12) {
 else -> false
 }
 }
-}                            
+}
