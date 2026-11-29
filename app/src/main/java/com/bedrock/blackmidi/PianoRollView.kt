@@ -558,6 +558,24 @@ fun deleteSelected() {
 notes.removeAll { it.isSelected }
 invalidate()
 }
+fun togglePlayback() {
+        isPlaying = !isPlaying
+        if (isPlaying) {
+            lastFrameNano = System.nanoTime()
+            invalidate()
+        } else {
+            onAllNotesOff?.invoke()
+            invalidate()
+        }
+    }
+
+    fun stopAndRewind() {
+        isPlaying = false
+        playheadTick = 0L
+        scrollX = 0f
+        onAllNotesOff?.invoke()
+        invalidate()
+    }
 private fun addRibbonSegment(t0: Long, p0: Int, t1: Long, p1: Int) {
 val dt = abs(t1 - t0)
 val dp = abs(p1 - p0)
